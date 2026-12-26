@@ -1,0 +1,120 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900" role="img" aria-labelledby="title desc" lang="en">
+  <title id="title">How DealFlow Voice handles a CRM request</title>
+  <desc id="desc">Twilio ConversationRelay and the browser demo each use an isolated session in a FastAPI application. The engine uses TF-IDF and optional MiniLM to understand questions. It computes what-if scores without changing the deal. Changing a stage or next step requires a separate confirmation after readback. Interruption discards the draft. SQLite checks the version and saves confirmed changes atomically.</desc>
+  <defs>
+    <style>
+      text { font-family: 'Helvetica Neue', Arial, 'Liberation Sans', sans-serif; fill: #16251f; }
+      .title { font-size: 54px; font-weight: 700; letter-spacing: -1.8px; }
+      .section { font-size: 16px; font-weight: 700; letter-spacing: 2.2px; fill: #52655a; }
+      .tag { font-size: 16px; font-weight: 700; letter-spacing: 1.8px; }
+      .head { font-size: 29px; font-weight: 700; letter-spacing: -.6px; }
+      .copy { font-size: 22px; fill: #3e5146; }
+      .small { font-size: 20px; fill: #52655a; }
+      .white { fill: #fff; }
+      .pale { fill: #dbe6de; }
+      .lime { fill: #d0fc82; }
+      .rust { fill: #a74124; }
+      .card { fill: #fff; stroke: #d9ded6; stroke-width: 1.6; }
+      .icon { fill: none; stroke: #16251f; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+      .wire { fill: none; stroke: #65796d; stroke-width: 2.8; stroke-linecap: round; stroke-linejoin: round; }
+      .rule { stroke: #d9ded6; stroke-width: 1.6; }
+    </style>
+  </defs>
+
+  <rect width="1600" height="900" fill="#f4f5f1"/>
+  <text x="64" y="57" class="tag">DEALFLOW VOICE</text>
+  <path d="M254 42v18" stroke="#acb9ae" stroke-width="2"/>
+  <text x="277" y="57" class="section">SYSTEM ARCHITECTURE</text>
+  <text x="62" y="127" class="title">From a voice request to a confirmed CRM update</text>
+  <path d="M64 166H1536" stroke="#cdd5cc" stroke-width="1.8"/>
+  <g fill="none" stroke-linecap="round" stroke-width="6">
+    <path d="M1356 85v7m12-13v19m12-12v5m12-21v37m12-51v65m12-82v99m12-68v37m12-29v21m12-14v7m12-20v33m12-46v59m12-50v41m12-29v17m12-10v3m12-18v33m12-19v5" stroke="#16251f"/>
+    <path d="M1440 78v21m12-14v7m12-20v33" stroke="#cb522c"/>
+  </g>
+
+  <text x="64" y="213" class="section">01   /   VOICE &amp; TEXT</text>
+  <text x="508" y="213" class="section">02   /   SESSION ENGINE</text>
+  <text x="980" y="213" class="section">03   /   ATLAS EXAMPLE</text>
+
+  <!-- Each entry point carries requests and replies in its own conversation. -->
+  <rect x="64" y="241" width="368" height="271" rx="22" class="card"/>
+  <g transform="translate(96 273)" class="icon">
+    <path d="M7 1H4Q1 1 1 5C3 19 14 30 28 31Q31 31 31 28v-6l-8-4-4 4a28 28 0 0 1-9-9l4-4-4-8Z"/>
+    <path d="M21 2a11 11 0 0 1 10 10m-10-4a5 5 0 0 1 4 4"/>
+  </g>
+  <text x="146" y="301" class="head">Twilio Voice</text>
+  <text x="96" y="351" class="copy" font-weight="600">ConversationRelay</text>
+  <text x="96" y="385" class="small">Speech recognition &amp; playback</text>
+  <path d="M96 411H400" class="rule"/>
+  <text x="96" y="450" class="small">Signed webhook + WebSocket</text>
+  <text x="96" y="482" class="small">Final transcripts or keypad input</text>
+
+  <rect x="64" y="536" width="368" height="190" rx="22" class="card"/>
+  <g transform="translate(96 568)" class="icon">
+    <rect x="0" y="1" width="33" height="27" rx="5"/>
+    <path d="M0 10h33M6 6h.1M11 6h.1M16 6h.1"/>
+  </g>
+  <text x="146" y="595" class="head">Browser demo</text>
+  <text x="96" y="648" class="copy">Microphone or typed text</text>
+  <text x="96" y="684" class="small">HTTP API with JSON replies</text>
+
+  <g class="wire">
+    <path d="M445 376h50m-41-9-9 9 9 9m32-18 9 9-9 9"/>
+    <path d="M445 631h50m-41-9-9 9 9 9m32-18 9 9-9 9"/>
+  </g>
+
+  <rect x="508" y="241" width="396" height="485" rx="22" fill="#16251f"/>
+  <text x="542" y="303" class="head white">FastAPI + Python</text>
+  <text x="542" y="347" class="copy pale">Each call or browser session</text>
+  <text x="542" y="378" class="copy pale">gets its own sample CRM.</text>
+  <path d="M542 413H870" stroke="#405449" stroke-width="1.6"/>
+  <text x="542" y="459" class="tag lime">QUESTIONS</text>
+  <text x="542" y="499" class="copy white">TF-IDF and optional MiniLM</text>
+  <text x="542" y="530" class="copy white">identify what the seller asks.</text>
+  <path d="M542 562H870" stroke="#405449" stroke-width="1.6"/>
+  <text x="542" y="606" class="tag lime">CHANGE REQUESTS</text>
+  <text x="542" y="646" class="copy white">Explicit rules extract a new</text>
+  <text x="542" y="677" class="copy white">stage or next step.</text>
+
+  <g class="wire">
+    <path d="M904 473H922Q942 473 942 453V379Q942 359 962 359H968m-9-9 9 9-9 9"/>
+    <path d="M904 620H968m-9-9 9 9-9 9"/>
+  </g>
+
+  <rect x="980" y="241" width="556" height="216" rx="22" class="card"/>
+  <text x="1012" y="294" class="head">Risk simulation</text>
+  <text x="1012" y="338" class="copy">“What if legal clears?”</text>
+  <g font-size="45" font-weight="700" letter-spacing="-1.6">
+    <text x="1012" y="414" class="rust">82</text>
+    <path d="M1078 399h50m-10-10 10 10-10 10" class="wire"/>
+    <text x="1144" y="414">52</text>
+  </g>
+  <path d="M1216 370v53" class="rule"/>
+  <text x="1240" y="389" class="small">Legal review adds 30.</text>
+  <text x="1240" y="418" class="small">Saved risk stays at 82.</text>
+
+  <rect x="980" y="481" width="556" height="245" rx="22" class="card"/>
+  <text x="1012" y="536" class="head">Readback and confirmation</text>
+  <text x="1012" y="581" class="copy">“Draft. Atlas, stage, from Negotiation to On Hold.”</text>
+  <text x="1012" y="619" class="copy" font-weight="600">Say “Confirm Atlas” or press 1.</text>
+  <path d="M1012 648H1504" class="rule"/>
+  <g transform="translate(1013 671)" fill="none" stroke="#b34827" stroke-width="2.5" stroke-linecap="round">
+    <circle cx="11" cy="11" r="11"/><path d="m7 7 8 8m-8 0 8-8"/>
+  </g>
+  <text x="1050" y="690" class="copy rust">An interruption discards the draft.</text>
+
+  <!-- The session store serves reads. Deal fields change only after confirmation. -->
+  <path d="M705 736v46m-9-37 9-9 9 9m-18 28 9 9 9-9" class="wire"/>
+  <path d="M1258 726v56m-9-9 9 9 9-9" class="wire"/>
+  <circle cx="1258" cy="751" r="15" fill="#d0fc82" stroke="#16251f" stroke-width="1.7"/>
+  <path d="m1251 751 5 5 9-10" class="icon"/>
+  <rect x="64" y="792" width="1472" height="79" rx="17" fill="#e1e8dc"/>
+  <g transform="translate(96 814)" class="icon">
+    <ellipse cx="16" cy="6" rx="16" ry="6"/>
+    <path d="M0 6v23a16 6 0 0 0 32 0V6M0 17a16 6 0 0 0 32 0"/>
+  </g>
+  <text x="147" y="841" class="head">SQLite</text>
+  <path d="M282 814v35m730-35v35" stroke="#b8c7b5" stroke-width="1.8"/>
+  <text x="316" y="840" class="copy">Session state, risk evidence, drafts and change history</text>
+  <text x="1047" y="840" class="copy" font-weight="600">Version check and atomic save</text>
+</svg>

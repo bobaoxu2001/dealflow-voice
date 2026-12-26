@@ -1,0 +1,17 @@
+.venv/
+.env*
+.git/
+.models/
+*.db*
+*.sqlite*
+tests/
+*.wav
+*.dat
+*.mp4
+*.png
+*.jpg
+output/
+docs/
+**/__pycache__/
+.ruff_cache/
+.pytest_cache/

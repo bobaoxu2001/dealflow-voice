@@ -1,0 +1,9 @@
+*
+!voice/
+!voice/*.py
+!requirements*.txt
+!public/
+!public/**
+!scripts/
+!scripts/fetch_model.py
+**/__pycache__/

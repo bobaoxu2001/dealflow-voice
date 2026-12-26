@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f5f6f2">
+<title>DealFlow Voice · Pipeline brief</title>
+<link rel="icon" href="/mark.svg"><link rel="stylesheet" href="/style.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<svg aria-hidden="true" class="sprite" xmlns="http://www.w3.org/2000/svg"><defs>
+<symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v4M9 22h6"/></symbol>
+<symbol id="i-log" viewBox="0 0 24 24"><path d="M4 9a9 9 0 118 12 9 9 0 01-8-5M4 4v5h5M12 7v6l3 2"/></symbol>
+<symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+<symbol id="i-vol" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zm13-1a6 6 0 010 8m3-11a10 10 0 010 14"/></symbol>
+<symbol id="i-mute" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zm13 1 5 5m-5 0 5-5"/></symbol>
+<symbol id="i-restart" viewBox="0 0 24 24"><path d="M4 9a8 8 0 117 11 8 8 0 01-6-4M4 4v5h5"/></symbol>
+<symbol id="i-link" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
+<symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 2 3 6v6q1 7 9 10 8-3 9-10V6zM8 12l3 3 5-6"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="m4 12 5 5 11-11"/></symbol>
+<symbol id="i-close" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19"/></symbol>
+<symbol id="i-stop" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="3" fill="currentColor"/></symbol>
+</defs></svg>
+<header><nav class="row frame">
+<div class="brand"><img src="/mark.svg" alt="" width="36" height="36">DealFlow <span>Voice</span></div>
+<div class="row nav-items"><button id="about">How it works</button><a href="https://github.com/bobaoxu2001/dealflow-voice" target="_blank" rel="noopener">Source <svg><use href="#i-link"/></svg></a></div>
+</nav></header>
+<main class="frame">
+<section class="heading row">
+<div><h1>Pipeline brief</h1><p id="summary">Connecting to your sample pipeline…</p></div>
+<div class="row controls"><button id="reset" class="link"><svg><use href="#i-restart"/></svg> Reset</button>
+<button id="history" class="border"><svg><use href="#i-log"/></svg> Activity <span id="count">0</span></button></div>
+</section>
+<div class="workspace">
+<section class="assistant" aria-label="Voice assistant">
+<div class="row panel-head"><span class="status"><i></i><span id="state">Connecting</span></span>
+<div class="row audio"><button id="stop" hidden>Interrupt</button><button id="sound" aria-label="Read replies aloud" aria-pressed="false" title="Read replies aloud"><svg><use href="#i-mute"/></svg></button></div></div>
+<canvas id="wave" aria-hidden="true"></canvas>
+<div class="conversation" aria-live="polite">
+<div id="question">DEALFLOW VOICE</div>
+<div id="reply">Loading your deals…</div>
+</div>
+<div class="input-area">
+<div id="ideas"></div>
+<form id="composer">
+<button id="mic" type="button" aria-label="Speak in English" title="Speak in English"><svg><use href="#i-mic"/></svg></button>
+<input type="text" maxlength="350" autocomplete="off" placeholder="Ask about your deals…" aria-label="Type a message" id="message">
+<button type="submit" id="send" aria-label="Send message"><svg><use href="#i-arrow"/></svg></button>
+</form>
+<div id="notice" role="status"></div>
+</div>
+</section>
+<section class="record" aria-label="CRM record">
+<div id="tabs" class="row" aria-label="Select a deal"></div>
+<div class="profile">
+<div class="row deal-title"><div><div class="eyebrow" id="stage">OPPORTUNITY</div><h2 id="value">—</h2></div>
+<div class="score"><div class="eyebrow" id="riskLabel">RISK SCORE</div><strong id="points">—</strong> <span>/ 100</span></div></div>
+<div id="meter" aria-hidden="true"></div>
+<div class="row evidence-title"><h3>Risk signals</h3><span id="scenario"></span></div>
+<div id="signals"></div>
+<div id="update" aria-live="polite"></div>
+</div>
+</section>
+</div>
+<footer class="row"><span><svg><use href="#i-shield"/></svg> Sample CRM · Changes stay in this session</span>
+<a id="phone" hidden></a><button id="mode">Browser demo</button></footer>
+</main>
+<dialog id="drawer"><div class="row"><h2 id="dialogTitle"></h2><button id="close" aria-label="Close"><svg><use href="#i-close"/></svg></button></div><div id="content"></div></dialog>
+</body></html>
