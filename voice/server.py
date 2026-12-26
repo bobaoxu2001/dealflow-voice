@@ -133,7 +133,7 @@ def create_app(db_path=None):
     def interrupt(request: Request):
         return engine.interrupt(identify(request))
 
-    app.mount("/", StaticFiles(directory=ROOT / "public", html=True))
+    app.mount("/", StaticFiles(directory=ROOT / "public", html=True, check_dir=False))
     return app
 
 
