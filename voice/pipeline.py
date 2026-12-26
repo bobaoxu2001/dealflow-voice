@@ -133,13 +133,34 @@ def _remaining(deal: dict, scenario: dict | None) -> list[dict]:
     return [s for s in deal["signals"] if s["title"] != scenario["removed"]]
 
 
+# The score only supports one evidence removal. A negative, deteriorating or
+# ambiguous premise must not get a lower score because it contains "legal".
+_ADVERSE = re.compile(
+    r"\b(no|not|never|nothing|none|cannot|\w+n't|dont|doesnt|wont|cant|didnt|"
+    r"worse|worsen\w*|fail\w*|den(?:y|ied|ies)|reject\w*|refus\w*|revoke\w*|"
+    r"lose|loses|lost|cut|cuts|frozen|freeze\w*|stall\w*|stuck|quiet|"
+    r"slips|slipping|delayed|delays|postpon\w*|goes silent|stays silent|"
+    r"back(?:s)? out|falls? through|without (?:a |the )?(?:champion|sponsor|approval))\b"
+)
+_POSITIVE = re.compile(
+    r"\b(clear\w*|approv(?:e|es|ed)|grant\w*|sign\w*|accept\w*|agree\w*|"
+    r"reply|replies|respond\w*|returns?|(?:get|gets|comes?) back|back on track|"
+    r"answer\w*|resolv\w*|remov\w*|address\w*|lift\w*|fix\w*|settle\w*|"
+    r"unblock\w*|eliminat\w*|secur\w*|green light|lock\w*|set|confirm\w*|"
+    r"(?:get|gets|find|gain|add|have) (?:a |the )?(?:technical |new )?sponsor|"
+    r"without (?:the )?(?:legal|blocker|risk|delay|silent champion))\b"
+)
+
+
 def simulate(deal: dict, text: str, deals: list[dict]) -> tuple[dict | None, str]:
     signals = mentioned(deal, text)
     if not signals and re.search(r"\b(biggest|main|top|largest|first)\b", text):
         signals = deal["signals"][:1]
-    if len(signals) != 1 or re.search(
-        r"\b(worse|not|never|doesn't|won't|fails?|fails to|denied|rejects?|both|all)\b",
-        text,
+    if (
+        len(signals) != 1
+        or _ADVERSE.search(text)
+        or not _POSITIVE.search(text)
+        or re.search(r"\b(both|all|and|or|then|instead|hold)\b", text)
     ):
         options = ", or ".join(s["title"] for s in deal["signals"])
         return (

@@ -73,6 +73,7 @@ def _fresh() -> dict:
         "intent": "greet",
         "_guard": None,
         "_last": None,
+        "_needs_target": False,
     }
 
 
@@ -97,6 +98,7 @@ def _draft(s: dict, field: str, value: str, *, undo: bool = False) -> tuple[str,
     _disarm(s, "Replaced the previous draft")
     s["scenario"] = None
     name = deal["name"]
+    s["_needs_target"] = False
     if value.lower() == deal[field].lower():
         return (
             "unchanged",
@@ -177,6 +179,11 @@ def _undo(s: dict, target: str | None) -> tuple[str, str]:
             "blocked",
             "I can only undo the last save in this session. No matching save.",
         )
+    if not target and (s["selected"] != last["deal"] or s.get("_needs_target")):
+        return (
+            "clarify",
+            f"The last save was on {last['deal'].title()}. To undo it, say undo {last['deal'].title()}.",
+        )
     deal = _deal(s, last["deal"])
     if deal["version"] != last["version"] or deal[last["field"]] != last["after"]:
         return "blocked", "That record changed since your save. I can't undo it safely."
@@ -191,12 +198,25 @@ def _normalize(text: str) -> str:
 
 
 def _step(value: str, phone: bool) -> str | None:
+    # More than one action, a condition or a self-correction requires a fresh
+    # instruction. Never treat another command as the contents of a CRM field.
+    if (
+        len(re.findall(rf"\b(?:{WEEKDAY}|today|tomorrow)\b", value)) > 1
+        or re.search(
+            r"\b(and|then|or|if|unless|until|when|once|possibly|maybe|instead|"
+            r"actually|no|nor|nothing|none|without|dont|cannot|never|not|\w+n't|"
+            r"delete|ignore|cancel|undo|revert|password|secret|stage|status|press)\b",
+            value,
+        )
+        or any(word not in PHONE_WORDS for word in re.findall(r"\bfor ([a-z]+)", value))
+    ):
+        return None
     if (
         len(value) > 88
         or not re.fullmatch(r"[a-z][a-z '\-]{2,87}", value)
         or re.match(r"(?:for|on|to|as|is|from|and|or|at|with)\b", value)
         or re.search(
-            rf"\b({NAMES}|delete|ignore|cancel|password|secret|never|don't|not)\b",
+            rf"\b({NAMES})\b",
             value,
         )
         or (phone and not set(value.split()).issubset(PHONE_WORDS))
@@ -239,11 +259,55 @@ def _parse_change(text: str, phone: bool) -> tuple[str, str] | None:
     return None
 
 
+def _unknown_target(text: str) -> bool:
+    """Detect an unsupported account in common spoken lookup slots.
+
+    A low-confidence entity must not silently fall back to the last CRM tab.
+    The real account names and generic query topics are intentionally separate.
+    """
+    target = (
+        re.fullmatch(
+            r"(?:tell me about|what about|how about|open|look up|pull up|switch to|show me|"
+            r"what(?: is|'s) the (?:status|stage|score|risk|next step|amount|value) (?:of|for|on)) "
+            r"(?:the (?:company|account|deal) )?(.+)",
+            text,
+        )
+        or re.fullmatch(
+            r"(?:what stage is|how is|how's|why is|what is|what's|how much is|does|is) "
+            r"(.+?) (?:in|at|doing|slipping|worth|at risk|risky|in trouble|have .+)",
+            text,
+        )
+        or re.fullmatch(
+            r"(?:what(?: is|'s) |tell me )?([a-z]+)'s (?:stage|score|risk|status|next step|amount|value)",
+            text,
+        )
+    )
+    if not target:
+        return False
+    first = target[1].split()[0]
+    return not re.fullmatch(
+        rf"{NAMES}|the|that|this|a|an|all|our|my|your|me|it|we|they|you|which|what|"
+        r"deal|deals|pipeline|accounts|opportunities|details|proof|evidence|sources|why|"
+        r"more|everything|risk|risks|legal|contract|champion|budget|technical|finance|"
+        r"sponsor|pilot|close|closing|timing|stage|score|history|blockers|next|other",
+        first,
+    )
+
+
 def _query(s: dict, text: str, names: list[str]) -> tuple[str, str]:
     deal = _deal(s)
+    if not names and _unknown_target(text):
+        s["_needs_target"] = True
+        s["scenario"] = None
+        return "unknown", "I have Atlas, Beacon, and Cedar. Which one?"
     if re.search(r"\b(if|suppose|imagine|without|simulate|assuming)\b", text):
         if len(names) > 1:
+            s["scenario"] = None
+            s["_needs_target"] = True
             return "clarify", "Let's try one deal at a time. Which one?"
+        # "Pilot date" should not accidentally match the close-date signal.
+        if "pilot" in text:
+            text = re.sub(r"\bpilot (?:start )?date\b", "pilot", text)
         if not names and not pipeline.mentioned(deal, text):
             matches = [d for d in s["deals"] if pipeline.mentioned(d, text)]
             if len(matches) == 1:
@@ -262,16 +326,6 @@ def _query(s: dict, text: str, names: list[str]) -> tuple[str, str]:
         return "greet", WELCOME
     if re.fullmatch(r"(?:thank you|thanks|thanks a lot|great|perfect)", text):
         return "acknowledge", "You're welcome. Want to check another deal?"
-    if (
-        not names
-        and re.fullmatch(
-            r"(?:tell me about|open|look up|pull up|switch to|show me) [a-z]+", text
-        )
-        and text.split()[-1]
-        not in {"proof", "evidence", "sources", "details", "more", "why", "everything"}
-        and not pipeline.mentioned(deal, text)
-    ):
-        return "unknown", "I have Atlas, Beacon, and Cedar. Which one?"
     intent, _ = classify(text)
     if text in YES and s["intent"] == "priority":
         intent = "evidence"
@@ -333,14 +387,19 @@ def _route(s: dict, raw: str, phone: bool) -> tuple[str, str]:
     text = _normalize(raw)
     names = list(dict.fromkeys(re.findall(rf"\b({NAMES})\b", text)))
     # Keypad digits arrive as exact strings. The phone adapter separates speech and DTMF.
-    if raw == "2" or CANCEL.match(text):
+    if raw == "2" or text in {"two", "press two", "number two"} or CANCEL.match(text):
         _disarm(s, "Caller cancelled")
         s["scenario"] = None
         return "cancel", "Cancelled. Nothing changed."
     if raw == "1" or (re.fullmatch(r"confirm [a-z]+", text) and "?" not in raw):
         return _confirm(s, "1" if raw == "1" else text)
+    if text in {"1", "one", "won", "press one", "number one"}:
+        # Only a physical key (raw == "1" above) bypasses the spoken phrase.
+        text = "yes"
     if s["pending"] and re.fullmatch(
-        r"repeat|say that again|repeat that|read that back|again|(?:read|repeat)(?: me)? (?:the |my )?(?:draft|change|update)|what.*(?:draft|pending)",
+        r"repeat|say that again|repeat that|read that back|again|"
+        r"(?:read|repeat)(?: me| back)? (?:the |my )?(?:draft|change|update)|"
+        r"what(?: is|'s) (?:pending|the draft)|what did you draft",
         text,
     ):
         return "readback", _readback(s)
@@ -378,7 +437,8 @@ def _route(s: dict, raw: str, phone: bool) -> tuple[str, str]:
             if step:
                 return _draft(s, "next_step", step)
     change = _parse_change(text, phone)
-    if change and not names and s["intent"] == "compare":
+    if change and not names and s.get("_needs_target"):
+        _disarm(s, "Ambiguous account")
         return "clarify", "Which deal? Include its name, like put Atlas on hold."
     if change and len(names) < 2:
         if not change[1]:
@@ -401,9 +461,12 @@ def _route(s: dict, raw: str, phone: bool) -> tuple[str, str]:
         r"^(?:what|how|which|why|when|where|did|was|is|has|show|read|who|tell me)\b",
         text,
     ):
+        if not names and re.search(r"\b(?:put|move|place|hold|pause|for) [a-z]+", text):
+            s["_needs_target"] = True
         return "blocked", "No change. " + REDIRECT
     # Resolve common speech recognition homophones on queries only. A draft
     # or confirmation never uses fuzzy name matching, even on a telephone.
+    original = text
     text = re.sub(r"\b(?:seed her|see der|seeder|ceder|cedars)\b", "cedar", text)
     text = re.sub(r"\b(?:bee con|bee can|beckon)\b", "beacon", text)
     text = re.sub(r"\b(?:at last|at lass|at less)\b", "atlas", text)
@@ -418,6 +481,20 @@ def _route(s: dict, raw: str, phone: bool) -> tuple[str, str]:
         s["scenario"] = None
         s["selected"] = names[0]
     intent, reply = _query(s, text, names)
+    # A comparison or phonetic guess is safe to inspect. It must not establish
+    # which account "it" refers to, even if the caller repeats the command.
+    if (
+        text != original
+        or intent == "compare"
+        or (
+            intent == "scenario"
+            and (not s["scenario"] or sum(d["name"] in reply for d in s["deals"]) > 1)
+        )
+        or (intent == "unknown" and re.fullmatch(r"[a-z]+", text))
+    ):
+        s["_needs_target"] = True
+    elif len(names) == 1 or intent == "priority":
+        s["_needs_target"] = False
     return intent, ("Draft discarded. " if had_draft else "") + reply
 
 

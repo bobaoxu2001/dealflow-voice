@@ -8,6 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
+from scripts.evaluate import EVALUATION
 from voice import engine as module
 from voice.engine import Engine
 from voice.intents import TRAINING, classify
@@ -296,63 +297,6 @@ def test_external_version_change_rejects_old_readback(engine, tmp_path):
     assert result["deals"][0]["stage"] == "Negotiation"
 
 
-# Curated unseen paraphrases. This is a regression set for routing, not a
-# population accuracy claim or a measurement of telephone transcription quality.
-EVALUATION = {
-    "summary": (
-        "How are we doing on Beacon?",
-        "Give me a brief summary for Atlas",
-        "What's the status of Cedar?",
-    ),
-    "priority": (
-        "Which deal looks vulnerable?",
-        "Where should I focus this morning?",
-        "What's my highest risk deal?",
-    ),
-    "evidence": (
-        "Why would you say that?",
-        "How did you get that number?",
-        "Tell me what is blocking Cedar",
-    ),
-    "advice": (
-        "What would you do about Beacon?",
-        "Do you have a recommendation?",
-        "How can I save this opportunity?",
-    ),
-    "history": (
-        "What did I just save?",
-        "Did that last change go through?",
-        "Can I see my audit log?",
-    ),
-    "stage": (
-        "Which stage is Beacon in?",
-        "Is Cedar still in discovery?",
-        "Read the sales stage for Atlas",
-    ),
-    "amount": (
-        "What's Cedar worth?",
-        "How much money is on the line?",
-        "How big is Beacon?",
-    ),
-    "next_step": (
-        "What's on file for the next step?",
-        "Read out our next steps",
-        "What's the next action for Atlas?",
-    ),
-    "compare": (
-        "How does that compare with Cedar?",
-        "Read out my whole pipeline",
-        "What other deals are there?",
-    ),
-    "help": (
-        "How do I use DealFlow?",
-        "What kinds of commands can I say?",
-        "Can you help me?",
-    ),
-    "unknown": ("weather tomorrow in Boston", "play a song", "Who was king of France?"),
-}
-
-
 def test_query_model_on_held_out_phrases():
     training = {text for lines in TRAINING.values() for text in lines}
     cases = [(text, label) for label, lines in EVALUATION.items() for text in lines]
@@ -363,3 +307,134 @@ def test_query_model_on_held_out_phrases():
         if classify(text)[0] != label
     ]
     assert 1 - len(misses) / len(cases) >= 0.80, misses
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "What if I don't want the draft?",
+        "What about the Beacon draft?",
+        "What's the plan if we cancel the draft?",
+        "Don't confirm Atlas",
+        "Wait, that's not what I meant",
+        "Con firm Atlas",
+        "Confirm at last",
+        "Confirm A.",
+        "Confirm Atlas if legal clears",
+        "Confirm Atlas, no, cancel",
+        "Actually make that Acme",
+    ],
+)
+def test_question_or_misrecognition_disarms_old_confirmation(engine, text):
+    sid = "call_guard"
+    initial = engine.start(sid)
+    assert engine.turn(sid, "Put Atlas on hold")["pending"]
+    assert not engine.turn(sid, text)["pending"]
+    assert engine.turn(sid, "Confirm Atlas")["deals"] == initial["deals"]
+    assert engine.turn(sid, "1")["deals"] == initial["deals"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "What stage is Acme in?",
+        "Tell me about Smith and Sons",
+        "Does Acme have any legal risk?",
+        "How is Acme doing?",
+        "What's Nimbus worth?",
+        "How much is Nimbus worth?",
+        "What is the status of North Shore?",
+        "Put Acme on hold",
+        "Tell me about seed her",
+        "Compare Atlas and Beacon",
+        "What if legal clears?",  # Answer names both Atlas and Beacon.
+    ],
+)
+def test_ambiguous_context_stays_ambiguous_until_explicit_selection(engine, text):
+    engine.turn("web", text)
+    for _ in range(2):
+        assert not engine.turn("web", "Put it on hold")["pending"]
+    assert not engine.turn("web", "Confirm Atlas")["pending"]
+    assert all(d["version"] == 1 for d in engine.snapshot("web")["deals"])
+    engine.turn("web", "Tell me about Cedar")
+    assert engine.turn("web", "Put it on hold")["pending"]["deal"] == "cedar"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "What if legal says no?",
+        "What if the champion goes silent?",
+        "What if legal isn't approved?",
+        "What if we don't get a sponsor?",
+        "What if we lose budget?",
+        "What if we fail to get a pilot date?",
+        "What if the pilot is delayed?",
+        "What if legal approval is revoked?",
+        "What if we get no reply?",
+        "What if the deadline slips again?",
+        "What if legal clears and the budget is approved?",
+        "What if legal is still reviewing the deal?",
+        "What if we put Atlas on hold?",
+    ],
+)
+def test_negative_or_compound_premise_cannot_reduce_risk(engine, text):
+    initial = engine.snapshot("web")
+    engine.turn("web", "What if legal clears?")
+    result = engine.turn("web", text)
+    assert not result["scenario"]
+    assert not result["pending"]
+    assert result["deals"] == initial["deals"]
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "call legal or finance",
+        "call legal if budget clears",
+        "call legal and confirm",
+        "call legal on Friday no Monday",
+        "call legal on Friday and update stage",
+        "call legal for Acme",
+        "call legal tomorrow Monday",
+        "no action",
+        "call legal unless the contract arrives",
+    ],
+)
+def test_compound_or_conditional_replacement_cannot_arm_or_resurrect_old_draft(
+    engine, value
+):
+    for sid in ("web", "call_guard"):
+        initial = engine.start(sid)
+        engine.turn(sid, "Put Atlas on hold")
+        assert not engine.turn(sid, f"Set next step to {value}")["pending"]
+        assert engine.turn(sid, "Confirm Atlas")["deals"] == initial["deals"]
+
+
+def test_undo_after_switch_requires_explicit_target(engine):
+    engine.turn("web", "Put Atlas on hold")
+    engine.turn("web", "Confirm Atlas")
+    engine.turn("web", "Tell me about Cedar")
+    assert not engine.turn("web", "Undo that")["pending"]
+    assert engine.turn("web", "Undo Atlas")["pending"]["deal"] == "atlas"
+
+
+def test_spoken_digits_are_not_keypad_events(engine):
+    before = engine.turn("web", "Put Atlas on hold")
+    for utterance in ("one", "one.", "won", "number one", "press one", "1."):
+        assert engine.turn("web", utterance)["deals"] == before["deals"]
+    assert engine.turn("web", "two")["pending"] is None
+    assert engine.turn("web", "1")["deals"] == before["deals"]
+
+
+def test_evaluation_reports_model_misses_and_in_memory_sample_count():
+    from scripts.evaluate import evaluate
+
+    report = evaluate(repeats=1)
+    total = sum(map(len, EVALUATION.values()))
+    result = report["read_intent"]
+    assert result["correct"] + len(result["errors"]) == total
+    assert report["warm_engine_turn"]["samples"] == total
+    assert (
+        report["warm_engine_turn"]["p95_ms"] >= report["warm_engine_turn"]["median_ms"]
+    )
