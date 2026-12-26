@@ -6,3 +6,4 @@ twilio==9.14.1
 python-dotenv==1.2.5
 python-multipart==0.0.37
 -r requirements-model.txt
+itsdangerous==2.2.0

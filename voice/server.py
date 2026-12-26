@@ -16,17 +16,24 @@ from pydantic import BaseModel, Field
 
 from . import phone, semantic
 from .engine import Engine
+from .preview import Preview
 
 ROOT = Path(__file__).resolve().parents[1]
 load_dotenv(ROOT / ".env")
 
 
-class Turn(BaseModel):
+class Cursor(BaseModel):
+    checkpoint: str | None = Field(default=None, max_length=24576)
+
+
+class Turn(Cursor):
     text: str = Field(min_length=1, max_length=350, pattern=r"\S")
 
 
 def create_app(db_path=None):
     engine = Engine(db_path or os.getenv("DB_PATH", str(ROOT / "voice.db")))
+    key = os.getenv("DEMO_SESSION_KEY")
+    preview = Preview(key) if key else None
     quota: dict[str, deque] = {}
 
     async def clean():
@@ -61,7 +68,8 @@ def create_app(db_path=None):
         if url.startswith("/api/"):
             if (
                 not req.headers.get("content-length", "0").isdigit()
-                or int(req.headers.get("content-length", "0")) > 4096
+                or int(req.headers.get("content-length", "0"))
+                > (28672 if preview else 4096)
                 or req.headers.get("transfer-encoding")
             ):
                 return JSONResponse({"detail": "Request too large"}, status_code=413)
@@ -95,7 +103,11 @@ def create_app(db_path=None):
 
     def identify(request: Request):
         bearer = request.headers.get("Authorization", "")
-        if not bearer.startswith("Bearer ") or len(bearer) != 50:
+        if (
+            not bearer.startswith("Bearer ")
+            or len(bearer) != 50
+            or not bearer.isascii()
+        ):
             raise HTTPException(401, "Start a new session")
         return "web_" + bearer[7:]
 
@@ -110,11 +122,31 @@ def create_app(db_path=None):
         token = secrets.token_urlsafe(32)
         show = os.getenv("SHOW_PHONE", "").lower() == "true" and phone.configured()
         return {
-            **engine.start("web_" + token),
+            **(
+                preview.step("web_" + token)
+                if preview
+                else engine.start("web_" + token)
+            ),
             "token": token,
             "model": semantic.model_name(),
             "number": os.getenv("TWILIO_PHONE_NUMBER") if show else None,
         }
+
+    def step(request, cursor, action, text=""):
+        sid = identify(request)
+        if preview:
+            if not cursor.checkpoint:
+                raise HTTPException(404, "Start a new session")
+            return preview.step(sid, cursor.checkpoint, action, text)
+        if action == "turn":
+            return engine.turn(sid, text)
+        if action == "interrupt":
+            return engine.interrupt(sid)
+        return engine.snapshot(sid)
+
+    @app.post("/api/snapshot")
+    def snapshot(request: Request, cursor: Cursor):
+        return step(request, cursor, "snapshot")
 
     @app.get("/api/session")
     def state(request: Request):
@@ -127,11 +159,11 @@ def create_app(db_path=None):
 
     @app.post("/api/turn")
     def turn(request: Request, user: Turn):
-        return engine.turn(identify(request), user.text.strip())
+        return step(request, user, "turn", user.text.strip())
 
     @app.post("/api/interrupt")
-    def interrupt(request: Request):
-        return engine.interrupt(identify(request))
+    def interrupt(request: Request, cursor: Cursor | None = None):
+        return step(request, cursor or Cursor(), "interrupt")
 
     app.mount("/", StaticFiles(directory=ROOT / "public", html=True, check_dir=False))
     return app

@@ -54,3 +54,29 @@ def test_private_sessions(client):
 def test_bounded_input(client):
     assert client.post("/api/turn", json={"text": "x" * 5000}).status_code == 413
     assert client.post("/api/turn", json={"text": " "}).status_code == 422
+
+
+def test_preview_survives_worker_change(tmp_path, monkeypatch):
+    monkeypatch.setenv("DEMO_SESSION_KEY", "t" * 48)
+    with (
+        TestClient(create_app(str(tmp_path / "a.db"))) as a,
+        TestClient(create_app(str(tmp_path / "b.db"))) as b,
+    ):
+        session = a.post("/api/session").json()
+        auth = {"Authorization": "Bearer " + session["token"]}
+
+        def ask(worker, state, text, code=200):
+            r = worker.post(
+                "/api/turn",
+                headers=auth,
+                json={"text": text, "checkpoint": state["checkpoint"]},
+            )
+            assert r.status_code == code
+            return r.json()
+
+        draft = ask(b, session, "Put Atlas on hold")
+        change = ask(a, draft, "Confirm Atlas")
+        assert change["deals"][0]["stage"] == "On Hold"
+        assert ask(b, change, "Confirm Atlas")["deals"][0]["version"] == 2
+        ask(a, b.post("/api/session").json(), "Confirm Atlas", 403)
+        ask(a, {"checkpoint": draft["checkpoint"] + "bad"}, "Confirm Atlas", 404)

@@ -10,7 +10,7 @@ const logos={
   beacon:'<path fill="#6964c5" d="M4 5a10 10 0 0 1 15 0L11.5 18z"/><circle cx="11.5" cy="19" r="3" fill="#9c94f4"/>',
   cedar:'<path fill="#bd692e" d="m12 1-8 11h16zm0 9L2 21h20z"/>'
 };
-let token='', data, model, busy=false, muted=true, speaking=false, utterance, mic, draftTimer;
+let token='', checkpoint, data, model, busy=false, muted=true, speaking=false, utterance, mic, draftTimer;
 const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
 const synth=window.speechSynthesis;
 const status = msg => { $('state').textContent=msg; };
@@ -104,16 +104,17 @@ function render(state){
   prompts(d); record(d);
   clearTimeout(draftTimer);
   if(data.pending) draftTimer=setTimeout(async()=>{
-    if(!busy && data.pending)try{render(await request('session','GET'))}catch{note('Session expired. Use Reset to restart.')}
+    if(!busy && data.pending)try{render(await request('snapshot'))}catch{note('Session expired. Use Reset to restart.')}
   },91000);
 }
 async function request(path,method='POST',text) {
   const options={method,headers:{'Content-Type':'application/json'}};
   if(token) options.headers.Authorization='Bearer '+token;
-  if(text) options.body=JSON.stringify({text});
+  if(path!=='session') options.body=JSON.stringify({text,checkpoint});
   const res=await fetch('/api/'+path,options);
   if(!res.ok)throw new Error(res.status===429?'Too many turns. Try again in a minute.':res.status===404?'Session expired. Select Reset.':'Could not reach DealFlow. Retry or reset.');
-  return res.json();
+  const result=await res.json();
+  checkpoint=result.checkpoint; delete result.checkpoint; return result;
 }
 function silence(){
   speaking=false; utterance=null; synth?.cancel(); $('stop').hidden=true;
@@ -225,7 +226,7 @@ $('mode').onclick=$('about').onclick=()=>{
   section('Rehearse a change','Ask “What if legal clears?” to remove one signal temporarily. Risk is the sum of review points, not a probability. Simulations never change the saved deal.');
   section('Approve one field','Say “Put Atlas on hold,” then “Confirm Atlas.” A draft expires in 90 seconds. Interrupt its readback to discard it. Say “Undo that” and confirm to reverse the last save.');
   section('Browser and phone','This browser demo uses Web Speech. A configured Twilio number uses ConversationRelay. Both use the same '+(model||'local')+' query model and approval rules. Each call or tab starts with a separate sample CRM.');
-  section('Privacy','No customer data is needed. This server retains up to 20 browser turns per session and clears inactive sessions after about an hour. Reset deletes this session.');
+  section('Privacy','No customer data is needed. A session includes up to 20 recent turns. The hosted demo keeps signed state in this tab for up to one hour of inactivity. Reset starts fresh.');
 };
 // A line for each phase of a voice pulse. Motion reflects UI state, never mic samples.
 const canvas=$('wave'),ctx=canvas.getContext('2d');
