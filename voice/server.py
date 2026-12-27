@@ -45,13 +45,18 @@ def create_app(db_path=None):
     @asynccontextmanager
     async def lifespan(app):
         semantic.load()
-        engine.purge(3600)
-        cleanup = asyncio.create_task(clean())
-        yield
-        cleanup.cancel()
-        with suppress(asyncio.CancelledError):
-            await cleanup
-        engine.close()
+        try:
+            engine.purge(3600)
+            cleanup = asyncio.create_task(clean())
+            try:
+                yield
+            finally:
+                cleanup.cancel()
+                with suppress(asyncio.CancelledError):
+                    await cleanup
+        finally:
+            engine.close()
+            quota.clear()
 
     app = FastAPI(
         title="DealFlow Voice",

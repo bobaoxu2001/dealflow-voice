@@ -80,3 +80,16 @@ def test_preview_survives_worker_change(tmp_path, monkeypatch):
         assert ask(b, change, "Confirm Atlas")["deals"][0]["version"] == 2
         ask(a, b.post("/api/session").json(), "Confirm Atlas", 403)
         ask(a, {"checkpoint": draft["checkpoint"] + "bad"}, "Confirm Atlas", 404)
+
+
+def test_database_lifetime_follows_app_lifespan(tmp_path, monkeypatch):
+    monkeypatch.delenv("DEMO_SESSION_KEY", raising=False)
+    path = tmp_path / "lifecycle.db"
+    app = create_app(str(path))
+    assert not path.exists()
+    with TestClient(app) as first:
+        session = first.post("/api/session").json()
+        assert path.exists()
+    with TestClient(app) as second:
+        auth = {"Authorization": "Bearer " + session["token"]}
+        assert second.get("/api/session", headers=auth).status_code == 200

@@ -503,13 +503,26 @@ class Engine:
 
     def __init__(self, db_path: str):
         self._lock = threading.Lock()
-        self._db = sqlite3.connect(
-            db_path, isolation_level=None, timeout=10, check_same_thread=False
-        )
-        self._db.execute(
-            "CREATE TABLE IF NOT EXISTS voice_sessions "
-            "(sid TEXT PRIMARY KEY, state TEXT NOT NULL, touched REAL NOT NULL)"
-        )
+        self._path = db_path
+        self._connection: sqlite3.Connection | None = None
+
+    @property
+    def _db(self) -> sqlite3.Connection:
+        """Open on first operation under the engine lock, never on ASGI import."""
+        if self._connection is None:
+            db = sqlite3.connect(
+                self._path, isolation_level=None, timeout=10, check_same_thread=False
+            )
+            try:
+                db.execute(
+                    "CREATE TABLE IF NOT EXISTS voice_sessions "
+                    "(sid TEXT PRIMARY KEY, state TEXT NOT NULL, touched REAL NOT NULL)"
+                )
+            except BaseException:
+                db.close()
+                raise
+            self._connection = db
+        return self._connection
 
     @contextmanager
     def _session(self, sid: str, *, create: bool = False, touch: bool = True):
@@ -584,4 +597,6 @@ class Engine:
 
     def close(self) -> None:
         with self._lock:
-            self._db.close()
+            if self._connection is not None:
+                self._connection.close()
+                self._connection = None
